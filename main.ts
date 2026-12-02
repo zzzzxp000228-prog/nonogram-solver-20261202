@@ -53,8 +53,7 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
     return unknowns;
   }
 
-  // State (j, i) consumes i cells and j blocks. A block after the first
-  // consumes its mandatory empty separator in the same transition.
+  // State (j, i) consumes i cells and j blocks, including required separators.
   function solveLineHard(line: Line, grid: Uint8Array) {
     const { L, K, stride, slack, minEnd, maxEnd, clues } = line;
     if (slack < 0) return false;
@@ -129,8 +128,10 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
     return true;
   }
 
-  function bpLine(line: Line, grid: Uint8Array, msgIn: Float64Array,
-                  msgOut: Float64Array, field: Float64Array | null, damp: number) {
+  function bpLine(
+    line: Line, grid: Uint8Array, msgIn: Float64Array, msgOut: Float64Array,
+    field: Float64Array | null, damp: number,
+  ) {
     if (!loadLine(line, grid)) return;
     const { L, K, stride, minEnd, maxEnd, clues, cells } = line;
     const states = (K + 1) * stride;
@@ -187,8 +188,7 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
         }
       }
       if (!j) continue;
-      // Each cell sees a window of at most block endpoints. Sum positive
-      // masses from at most two chunks to avoid cancellation in tiny marginals.
+      // Sum each window from at most two chunks without subtracting masses.
       for (let first = lo; first <= hi; first += block) {
         const last = Math.min(hi, first + block - 1);
         for (let i = first, sum = 0; i <= last; i++) prefix[i] = sum += placement[i];
@@ -256,8 +256,10 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
   }
 
   const neutral = () => new Float64Array(size).fill(0.5);
-  function sweep(grid: Uint8Array, row: Float64Array, col: Float64Array,
-                 field: Float64Array | null, damp: number, budget?: Budget) {
+  function sweep(
+    grid: Uint8Array, row: Float64Array, col: Float64Array,
+    field: Float64Array | null, damp: number, budget?: Budget,
+  ) {
     for (let id = 0; id < lines.length; id++) {
       if (budget && ++budget.ops > budget.limit) return false;
       if (id < h) bpLine(lines[id], grid, col, row, field, damp);
@@ -266,8 +268,7 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
     return true;
   }
 
-  function runBPDecimation(damp: number, initial: number, deeper: number,
-                           maxConflicts: number, limit: number) {
+  function runBPDecimation(damp: number, initial: number, deeper: number, maxConflicts: number, limit: number) {
     const budget = { ops: 0, limit };
     let conflicts = 0;
     function visit(grid: Uint8Array, row: Float64Array, col: Float64Array, sweeps: number): Uint8Array | undefined {
@@ -323,15 +324,16 @@ function solvePuzzle(w: number, h: number, clues: number[][]) {
     let bad = 0;
     for (let id = 0; id < lines.length; id++) {
       const { cells, clues, L, K } = lines[id];
-      let run = 0, j = 0, valid = true;
+      let run = 0, j = 0;
       for (let p = 0; p <= L; p++) {
         if (p < L && cand[cells[p]] === FILLED) run++;
         else if (run) {
-          if (run !== clues[j++]) { valid = false; break; }
+          if (run !== clues[j]) break;
+          j++;
           run = 0;
         }
       }
-      badLines[id] = Number(!valid || j !== K);
+      badLines[id] = Number(run !== 0 || j !== K);
       bad += badLines[id];
     }
     return bad;
